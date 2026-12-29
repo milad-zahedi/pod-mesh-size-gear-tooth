@@ -110,7 +110,7 @@ NVAL = {l: meta["levels"][l]["ndof"] // 2 for l in ("coarse", "medium", "fine")}
 fig, axs = plt.subplots(1, 3, figsize=(13, 5.0))
 fig.subplots_adjust(left=0.02, right=0.98, top=0.80, bottom=0.13, wspace=0.05)
 for ax, lvl in zip(axs, NVAL):
-    mesh = f.make_mesh(f.LEVELS[lvl])
+    mesh = f.load_mesh(lvl)
     ax.tripcolor(mesh.p[0], mesh.p[1], mesh.t.T, np.zeros(mesh.t.shape[1]), cmap=LinearSegmentedColormap.from_list("l", [LIGHT, LIGHT]))
     ax.triplot(mesh.p[0], mesh.p[1], mesh.t.T, color=NAVY, lw=0.6)
     field_axes(ax, f"{lvl}:  h = m/{int(round(g.M / f.LEVELS[lvl]))} at the fillet", f"{NVAL[lvl]:,} nodes")
@@ -172,7 +172,7 @@ plt.close(fig)
 
 # ---------------- 7. first POD modes of the stress field (same mesh) --------------------------------
 d = np.load("results/snapshots.npz")
-ref = f.Model(f.make_mesh(f.LEVELS["fine"]))
+ref = f.Model(f.load_mesh("fine"))
 XS = d["S1ref_fine"][:, :30]
 P, s, _ = np.linalg.svd(XS, full_matrices=False)
 trf = p2_tri(ref)
@@ -221,7 +221,7 @@ fig, axs = plt.subplots(1, 2, figsize=(13, 6.4))
 fig.subplots_adjust(left=0.02, right=0.98, top=0.83, bottom=0.12, wspace=0.05)
 k = 30                                                                                # first unseen test case
 for ax, lvl in zip(axs, ["very_coarse", "fine"]):
-    mm = f.Model(f.make_mesh({"very_coarse": g.M / 2, **f.LEVELS}[lvl]))
+    mm = f.Model(f.load_mesh(lvl))
     cs = ax.tricontourf(p2_tri(mm), np.clip(d[f"S1own_{lvl}"][:, k], 0, 60), levels=np.linspace(0, 60, 13), cmap="turbo")
     ax.triplot(mm.mesh.p[0], mm.mesh.p[1], mm.mesh.t.T, color="white", lw=0.5, alpha=0.45)
     field_axes(ax, f"{lvl.replace('_', ' ')} mesh", f"fillet peak {d[f'peak_{lvl}'][k]:.1f} MPa")

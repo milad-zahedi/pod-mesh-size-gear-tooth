@@ -1,6 +1,12 @@
-# Versions used for all results (Python 3.9.6, CPU only)
-numpy==2.0.2
-scipy==1.13.1
+# Python 3.9 to 3.12: the exact versions used for all results (Python 3.9.6, CPU only)
+numpy==2.0.2; python_version < "3.13"
+scipy==1.13.1; python_version < "3.13"
+matplotlib==3.9.4; python_version < "3.13"
+# Python 3.13 and newer: the versions above have no ready-made packages there
+numpy>=2.1; python_version >= "3.13"
+scipy>=1.14.1; python_version >= "3.13"
+matplotlib>=3.10; python_version >= "3.13"
+# all versions
 scikit-fem==11.0.0
 gmsh==4.15.2
-matplotlib==3.9.4
+meshio==5.3.5

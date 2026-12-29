@@ -135,6 +135,16 @@ def make_mesh(h_fine, h_far=H_FAR, path_out=None):
     return mesh
 
 
+def load_mesh(level, path="results/meshes.npz"):
+    """The exact mesh that step 2 used for the snapshots. Later steps read it instead of meshing again:
+    another gmsh version or computer could number the nodes differently, and the rows of the snapshots would no longer match."""
+    z = np.load(path)
+    mesh = skfem.MeshTri(z[f"p_{level}"], z[f"t_{level}"])
+    if not (np.array_equal(mesh.p, z[f"p_{level}"]) and np.array_equal(mesh.t, z[f"t_{level}"])):
+        raise RuntimeError(f"mesh '{level}' was changed while loading")
+    return mesh
+
+
 class Model:
     """Assembled model on one mesh: stiffness, BCs, stress recovery operators."""
 
@@ -168,7 +178,7 @@ class Model:
         Rx = np.linalg.norm(X, axis=0)
         ax = np.arctan2(X[0], X[1])
         bd = np.unique(self.sb.get_dofs(facets=bf).flatten())
-        in_fil = (Rx[bd] < g.form_radius() + 1e-6) & (np.abs(ax[bd]) < np.pi / g.Z)
+        in_fil = (Rx[bd] < g.form_radius() + 1e-6) & (Rx[bd] > (g.R_I + g.R_F) / 2) & (np.abs(ax[bd]) < np.pi / g.Z)   # not the clamped inner arc
         self.fil_dofs_R = bd[in_fil & (X[0, bd] > 0)]        # loaded side = tension side
         self.fil_dofs_L = bd[in_fil & (X[0, bd] < 0)]
         self._stress_ops()

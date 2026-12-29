@@ -21,6 +21,7 @@ Software: Python 3.9.6, scikit-fem 11.0, gmsh 4.15, SciPy 1.13, NumPy 2.0.
 | 4 | gear_fea.py fix, then runs 1–3 again | **Improvement:** the load vector is scaled so that the resultant is exactly 100 N/mm on every mesh, as an FEA user specifies a total force. The raw resultant was mesh-dependent by up to 4 % (m/2). | same as runs 1–3 | ~30 s | Valid set, below. |
 | 5 | 04_robustness.py | Does the mixed-mesh result depend on luck, i.e. on which case gets which mesh? 20 random assignments (10/10/10). | B and D, σ1 POD-RBF at 99.99 % energy | ~20 s | B: mean peak error 1.07–2.55 % (median 2.01 %). D: 3.76–11.5 % (median 8.70 %). |
 | 6 | make_figures.py | Figures | results/ | ~20 s | figures/ |
+| 7 | 03_pod.py, 04_robustness.py again | **Improvement:** both steps now read the mesh saved by step 2 instead of meshing again. New metric: relative σ1 error over all nodes of the tension-side fillet, not only the peak. The list of fillet nodes no longer contains the four nodes on the clamped inner arc (they never held the peak). `meshio` added to the requirements (gmsh import needs it). | results/ | ~20 s each | All earlier numbers unchanged (differences below 1e-10). New table below. |
 
 ## Results (run 4)
 
@@ -69,4 +70,18 @@ Of the 4,481 reference nodes, 174 / 177 / 178 lie outside the coarse / medium / 
   - mild with a very coarse mesh in the mix: 11 vs 9.
 - **All-coarse sets need fewer modes** (7 and 6), because coarse meshes smooth out the detail. Fewer modes there does not mean a better model.
 - **Error vs modes kept (`pod_curves.npz`):** the mean peak error flattens from about 9–12 modes on. At 30 modes it is 0.09 / 1.16 / 5.04 % (A / B / D), so more modes do not remove the error.
-- **POD-Galerkin** uses the true stiffness and load on the reference mesh. It is less sensitive to the mesh than the data-driven POD-RBF.
+- **POD-Galerkin** uses the true stiffness and load on the reference mesh. Its peak error is less sensitive to the mesh than that of the data-driven POD-RBF on stress. Over the whole fillet it is not better in the mixed sets (B and D, see run 7).
+
+### Whole fillet, not only the peak (run 7)
+Mean of the 10 test cases, modes at 99.99 % energy.
+
+| scenario | POD-RBF on σ1: peak / whole fillet | POD-RBF on displacement: peak / whole fillet | POD-Galerkin: peak / whole fillet |
+|---|---|---|---|
+| A | 0.08 % / 0.17 % | 0.38 % / 0.88 % | 0.70 % / 1.62 % |
+| B | 1.13 % / 1.33 % | 0.98 % / 2.41 % | 0.88 % / 2.70 % |
+| C | 4.45 % / 4.54 % | 1.29 % / 4.75 % | 1.60 % / 4.78 % |
+| D | 4.99 % / 5.04 % | 2.49 % / 8.98 % | 2.58 % / 8.17 % |
+| E | 20.95 % / 21.9 % | 1.18 % / 20.5 % | 4.05 % / 19.6 % |
+
+- When the stress is recomputed from a displacement model on the fine mesh, the peak can land close to the right value (E: 1.18 % and 4.05 %) while the stress over the whole fillet is still about 20 % off.
+- A small peak error alone does not show that the model is good.

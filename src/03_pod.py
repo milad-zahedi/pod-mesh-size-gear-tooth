@@ -17,8 +17,9 @@ meta = json.load(open("results/snapshots_meta.json"))
 params = d["params"]
 NT = meta["n_train"]
 tr, te = np.arange(NT), np.arange(NT, len(params))
-ref = f.Model(f.make_mesh(f.LEVELS["fine"]))
-assert ref.ndof == d["Uref_fine"].shape[0], "reference mesh not reproducible"
+ref = f.Model(f.load_mesh("fine"))
+assert ref.ndof == d["Uref_fine"].shape[0], "meshes.npz and snapshots.npz do not belong together: run 02_snapshots.py again"
+assert np.allclose(ref.sigma1(d["Uref_fine"]), d["S1ref_fine"], atol=1e-6), "node order of the mesh and the snapshots differs"
 
 # normalised parameters for RBF
 lo = np.array([f.S0_MIN, -f.BETA_MAX]); hi = np.array([f.S0_MAX, f.BETA_MAX])
@@ -51,6 +52,14 @@ def nS(e):
 
 
 Ut, St = d["Uref_fine"][:, te], d["S1ref_fine"][:, te]
+
+
+def fillet_err(S):
+    """Relative error [%] of sigma1 over all nodes of the tension-side fillet, not only at the peak."""
+    R = ref.fil_dofs_R
+    return 100 * np.linalg.norm(S[R] - St[R], axis=0) / np.linalg.norm(St[R], axis=0)
+
+
 peak_t = St[ref.fil_dofs_R].max(axis=0)
 tip_t = np.array([ref.tip_point_disp(Ut[:, k]) for k in range(len(te))])
 Ftest = np.stack([ref.load_vector(*params[k]) for k in te], 1)
@@ -67,9 +76,11 @@ def metrics(Up=None, Sp=None):
         Sfrom = ref.sigma1(Up)
         out["S1_fromU_relL2_pct"] = 100 * nS(Sfrom - St) / nS(St)
         out["peak_fromU_err_pct"] = 100 * (Sfrom[ref.fil_dofs_R].max(axis=0) / peak_t - 1)
+        out["fillet_fromU_relL2_pct"] = fillet_err(Sfrom)
     if Sp is not None:
         out["S1_relL2_pct"] = 100 * nS(Sp - St) / nS(St)
         out["peak_err_pct"] = 100 * (Sp[ref.fil_dofs_R].max(axis=0) / peak_t - 1)
+        out["fillet_relL2_pct"] = fillet_err(Sp)
     return out
 
 

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this study or its code, please cite it as below."
+title: "POD on FEA snapshots: does the mesh size matter?"
+abstract: "A small 2D plane-stress study on a spur gear tooth: what mixing mesh sizes in the snapshots costs a POD reduced-order model."
+type: software
+authors:
+  - family-names: Zahedi
+    given-names: Milad
+    orcid: "https://orcid.org/0009-0000-8328-4106"
+repository-code: "https://github.com/milad-zahedi/pod-mesh-size-gear-tooth"
+license: MIT
+date-released: "2026-12-29"
+keywords:
+  - proper orthogonal decomposition
+  - reduced-order model
+  - finite element analysis
+  - spur gear

@@ -12,12 +12,63 @@ This is a small, fully reproducible study on a spur gear tooth with a root fille
 > One gear tooth, one material, two load parameters, 30 training snapshots, simulated data only.
 > The numbers show what happened on this problem. Other geometries, fields, ROM types or data sizes can behave differently.
 
-**The result in one picture:**
+## Result
 
-![Mean error of the fillet peak: one mesh 0.08 %, mixed meshes 1.1 %, very coarse in the mix 5.0 %, with 20 random shuffles](figures/video/shuffles.jpg)
+![Stress field of one unseen load, and the error of three POD models: one mesh 0.08 %, mixed meshes 1.1 %, very coarse in the mix 5.0 % mean peak error](figures/study/error_maps.jpg)
 
-The images on this page are scenes from the video, drawn from the data of this study (see [`results/`](results)).
-In the images, a *hidden load* is an unseen test case and a *pattern* is a POD mode.
+The first tooth is the FEA stress field of one unseen load, the worst of the ten for the mixed sets. The other three show how far each POD model is off, node by node. The palest colour means below 2 MPa.
+
+- **One mesh for all snapshots:** the peak stress of unseen loads is 0.08 % off on average.
+- **Mixed meshes:** about 1 % off. With a very coarse mesh in the mix: about 5 % off, and almost 20 % in the worst case.
+- **More modes do not fix it,** and the number of modes gives no warning.
+
+The figures on this page are drawn from the data in [`results/`](results).
+
+## Quick start
+
+Needs Python 3.9 or newer (tested on 3.9 and 3.13). No GPU.
+
+```bash
+git clone https://github.com/milad-zahedi/pod-mesh-size-gear-tooth.git
+cd pod-mesh-size-gear-tooth
+pip install -r requirements.txt
+python examples/minimal_pod.py
+```
+
+This is the whole POD model of [`examples/minimal_pod.py`](examples/minimal_pod.py), built from the stored FEA results:
+
+```python
+import numpy as np
+from scipy.interpolate import RBFInterpolator
+
+# One FEA run = one row of parameters and one column of nodal stress. Every column: same mesh, same node order.
+d = np.load("results/snapshots.npz")
+params, S = d["params"], d["S1ref_fine"]             # shapes (40 runs, 2 parameters) and (4481 nodes, 40 runs)
+train, test = np.arange(30), np.arange(30, 40)
+
+lo, hi = params[train].min(0), params[train].max(0)
+x = (params - lo) / (hi - lo)                        # scale the parameters to 0..1
+
+U, s, _ = np.linalg.svd(S[:, train], full_matrices=False)
+energy = np.cumsum(s**2) / np.sum(s**2)
+r = np.searchsorted(energy, 0.9999) + 1              # number of modes for 99.99 % of the energy
+modes = U[:, :r]
+weights = modes.T @ S[:, train]                      # one column of weights per run
+
+surface = RBFInterpolator(x[train], weights.T, kernel="thin_plate_spline")
+S_new = modes @ surface(x[test]).T                   # full stress field for loads that were not in the training runs
+
+error = np.linalg.norm(S_new - S[:, test], axis=0) / np.linalg.norm(S[:, test], axis=0)
+print(f"{r} modes, mean stress field error {100 * error.mean():.1f} %")   # every node counts the same
+```
+
+It prints `18 modes, mean stress field error 5.4 %`. Here every node counts the same, so the many small elements at the load and the fillet weigh more. Weighted by area, as in the results table below, the same model gives 2.4 %.
+
+**To use it on your own data,** replace `params` and `S`:
+- `params`: one row per FEA run, one column per input parameter.
+- `S`: one column per FEA run, one row per node. All runs on **the same mesh, with the same node order**.
+- Keep some runs out of the training, and compare them with the prediction before you trust it.
+- Predict only inside the range of the training parameters.
 
 ## What is POD?
 
@@ -26,16 +77,16 @@ POD (Proper Orthogonal Decomposition) builds a reduced-order model from a set of
 2. The SVD X = U Σ Vᵀ gives the dominant spatial patterns (modes).
 3. A new load case is predicted as a weighted sum of a few modes, without a new FEA run.
 
-![One FEA result written as a weighted sum of patterns: 18 weights replace 4,481 stress values](figures/video/recipe.jpg)
+![The POD model step by step: 30 FEA runs, snapshot matrix, modes, weights; then a new load, its 18 weights, and the full stress field](figures/study/pod_steps.jpg)
 
-![POD in four steps: solve, stack, find the modes, read the weights](figures/video/four_steps.jpg)
+![The first eight POD modes of the stress snapshots with their share of the energy](figures/study/modes.jpg)
 
 ## Question
 
 Step 1 only works if every column has the same length, which means every snapshot is on the same mesh.
 In practice, FEA results often come from different meshes. The usual workaround is to interpolate every snapshot onto one reference mesh.
 
-![The same gear tooth with a coarse, a medium and a fine mesh](figures/video/three_meshes.jpg)
+![Different meshes do not stack: lists of different length, nodes that must be mapped, and nodes that fall outside](figures/study/mapping.jpg)
 
 **This study compares two cases:**
 - (A) all snapshots on one mesh;
@@ -45,10 +96,7 @@ It then measures the effect on the modes and on the predicted peak stress.
 
 ## Model
 
-| | |
-|---|---|
-| ![FEA model: three teeth, clamped at the rim](figures/video/gear_model.jpg) | ![Stress is highest at the root fillet](figures/video/fillet_peak.jpg) |
-| Three-tooth sector, clamped at the rim, pressure patch on the middle tooth | The load bends the tooth. The peak sits in the root fillet. |
+![The model: spur gear, load position and angle on the flank, and the 40 load cases](figures/study/model_and_loads.jpg)
 
 | item | value |
 |---|---|
@@ -64,6 +112,8 @@ It then measures the effect on the modes and on the predicted peak stress.
 
 ### Mesh levels (element size h at the fillet and the loaded flank)
 
+![The four mesh levels at the root fillet with their stress field: peak 67.4, 83.0, 84.5 and 84.1 MPa for the same load](figures/study/mesh_levels.jpg)
+
 | level | h | P2 nodes | DOFs | fillet peak σ1, tip load | vs m/80 |
 |---|---|---|---|---|---|
 | very coarse | m/2 = 2.0 mm | 762 | 1,524 | 68.94 MPa | −19.4 % |
@@ -72,29 +122,9 @@ It then measures the effect on the modes and on the predicted peak stress.
 | fine (reference) | m/20 = 0.2 mm | 4,481 | 8,962 | 85.62 MPa | +0.1 % |
 | convergence check | m/40, m/80 | | 23,882 / 72,464 | 85.56 / 85.53 MPa | ref |
 
-![Mesh convergence of the fillet peak from 2 mm to 0.05 mm](figures/video/mesh_convergence.jpg)
+![Mesh convergence: stress along the fillet for six meshes, and peak stress against element size](figures/study/mesh_convergence.jpg)
 
 ## Method
-
-### POD on one mesh
-
-| | |
-|---|---|
-| ![30 runs build the model, 10 stay hidden](figures/video/training_data.jpg) | ![Snapshot matrix with 30 columns](figures/video/snapshot_matrix.jpg) |
-| 30 load cases build the model, 10 unseen cases test it | 30 results side by side: the snapshot matrix |
-
-![SVD takes out the strongest pattern, then looks again](figures/video/svd.jpg)
-
-![First four POD modes of the stress snapshots](figures/video/modes.jpg)
-
-![Share of the energy still missing against the number of patterns kept](figures/video/modes_to_keep.jpg)
-
-The weights for a new load come from a smooth surface through the 30 known weights, one surface per mode:
-
-| | |
-|---|---|
-| ![Surface through the 30 known weights of mode 1](figures/video/weight_surface.jpg) | ![One surface per mode gives the full stress field](figures/video/new_load.jpg) |
-| Read the weight of mode 1 for a load that was never run | Weights × modes give the full stress field |
 
 - **POD-RBF (non-intrusive):**
   - Plain SVD of the snapshot matrix (no mean subtraction).
@@ -104,15 +134,6 @@ The weights for a new load come from a smooth surface through the 30 known weigh
 - **Modes:** chosen at 99.99 % singular-value energy. Truth = fine-mesh FEA of the 10 unseen test cases.
 
 ### Snapshots on different meshes
-
-![Different meshes give columns of different length](figures/video/column_length.jpg)
-
-| | |
-|---|---|
-| ![Node 60 is a different point on every mesh](figures/video/node_60.jpg) | ![The usual fix: map every result onto one mesh](figures/video/usual_fix.jpg) |
-| The same node number is a different point on every mesh | The usual fix: interpolate everything onto the finest mesh |
-
-![Some reference nodes fall outside the coarse mesh](figures/video/nodes_outside.jpg)
 
 - **Interpolation:** every coarser snapshot is mapped onto the fine reference mesh. About 175 of the 4,481 reference nodes lie just outside each coarser mesh, because straight element edges cut the curved boundary. Those nodes are extrapolated from the nearest element.
 
@@ -126,21 +147,25 @@ The weights for a new load come from a smooth surface through the 30 known weigh
 
 ## Results (10 unseen test cases)
 
-![One hidden load: 1 mode, 2 modes, all 18 modes and the FEA result](figures/video/hidden_load.jpg)
+All errors are against the fine-mesh FEA.
+*Peak* is the highest σ1 in the tension-side fillet, mean of the ten cases, with the worst case in brackets.
+*Whole fillet* is the relative error of σ1 over all nodes of that fillet.
 
-| scenario | σ1 modes 99.9 / 99.99 % | POD-RBF peak σ1 error, mean (worst) | σ1 field L2 error | POD-Galerkin peak error |
-|---|---|---|---|---|
-| A one mesh | 9 / 18 | **0.08 %** (0.37 %) | 2.41 % | 0.70 % |
-| B mixed c/m/f | 9 / 19 | **1.13 %** (3.80 %) | 2.67 % | 0.88 % |
-| C all coarse | 7 / 12 | 4.45 % (5.35 %) | 3.28 % | 1.60 % |
-| D mixed vc/m/f | 11 / 20 | **4.99 %** (19.6 %) | 3.91 % | 2.58 % |
-| E all very coarse | 6 / 9 | 20.95 % (23.6 %) | 10.0 % | 4.05 % |
+| scenario | σ1 modes 99.9 / 99.99 % | POD-RBF peak, mean (worst) | POD-RBF whole fillet | POD-RBF σ1 field L2 | POD-Galerkin peak | POD-Galerkin whole fillet |
+|---|---|---|---|---|---|---|
+| A one mesh | 9 / 18 | **0.08 %** (0.37 %) | 0.17 % | 2.41 % | 0.70 % | 1.62 % |
+| B mixed c/m/f | 9 / 19 | **1.13 %** (3.80 %) | 1.33 % | 2.67 % | 0.88 % | 2.70 % |
+| C all coarse | 7 / 12 | 4.45 % (5.35 %) | 4.54 % | 3.28 % | 1.60 % | 4.78 % |
+| D mixed vc/m/f | 11 / 20 | **4.99 %** (19.6 %) | 5.04 % | 3.91 % | 2.58 % | 8.17 % |
+| E all very coarse | 6 / 9 | 20.95 % (23.6 %) | 21.9 % | 10.0 % | 4.05 % | 19.6 % |
 
-The stress along the root fillet, for the unseen case with the largest error:
+**Read the POD-Galerkin peak with care.** In row E it is only 4.05 % off, while the very coarse FEA itself misses the peak by 20.5 %. That does not make it a better model: over the whole fillet it is still 19.6 % off. The highest value lands close, the stress around it does not. So compare the stress along the fillet, not only one number.
 
-![Stress along the fillet: one mesh follows the FEA curve, mixed meshes are slightly lower](figures/video/curve_one_vs_mixed.jpg)
+![POD-Galerkin on very coarse snapshots: the peak is close, the rest of the fillet is not](figures/study/peak_vs_fillet.jpg)
 
-![Stress along the fillet with a very coarse mesh in the mix: the peak drops from 84.1 to 67.6 MPa](figures/video/curve_very_coarse.jpg)
+The stress along the root fillet for all ten unseen loads. The mix with very coarse snapshots is worst for loads 5, 9 and 10. These are the only loads with a very coarse run among their two nearest training runs:
+
+![Stress along the root fillet for all ten unseen loads: FEA and three POD models](figures/study/all_ten_loads.jpg)
 
 **Robustness:** 20 random assignments of which training case gets which mesh. The mean peak error ranges over:
 - B: 1.07–2.55 % (median 2.01 %);
@@ -151,8 +176,6 @@ The stress along the root fillet, for the unseen case with the largest error:
 - medium: −0.4 %;
 - very coarse: −20.9 %.
 
-![Interpolation alone lowers the peak, before any POD](figures/video/interpolation.jpg)
-
 ### Findings
 1. **On one mesh, POD is almost exact.** The peak stress of unseen load cases is within 0.08 % on average.
 2. **Mixed meshes cannot be stacked directly.** The stress columns have 1,252, 2,069 and 4,481 entries (one per node), the displacement columns twice as many. Interpolation onto one reference mesh makes the matrix possible, but it does not make the data accurate.
@@ -161,22 +184,11 @@ The stress along the root fillet, for the unseen case with the largest error:
 5. **Nothing warns you.** The singular-value decay of A, B and D looks almost the same, and the mode count changes only a little. In the all-coarse sets it even drops, because a coarse mesh smooths out detail.
 6. **Displacement hardly notices the mesh. Stress does.** Displacement POD needs 2 / 4 / 6 modes (99.9 / 99.99 / 99.999 %) in every scenario. (All very coarse needs 5 at 99.999 %.)
 
-![More modes do not fix the error](figures/video/more_modes.jpg)
+![Singular values look alike for the three data sets, but the peak errors are 0.08, 1.1 and 5.0 %](figures/study/modes_vs_error.jpg)
 
-![Displacement hardly notices the mesh, stress does](figures/video/displacement_vs_stress.jpg)
+**Lesson:** a POD model does not repair the FEA it learns from. Fix one converged mesh before generating snapshots, and check a few cases, over the whole critical region, against a full FEA run.
 
-| | |
-|---|---|
-| ![18, 19 or 20 modes: nothing warns you](figures/video/nothing_warns.jpg) | ![A POD model is never more accurate than its FEA](figures/video/never_more_accurate.jpg) |
-| The mode count gives no warning (finding 5) | All snapshots very coarse: POD copies the FEA error |
-
-![Three rules before running the snapshots](figures/video/three_rules.jpg)
-
-**Lesson:** a POD model cannot be more accurate than the FEA it learns from. Fix one converged mesh before generating snapshots, and check the peak of a few cases against a full FEA run.
-
-Full details of every run are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
-
-Plain versions of the plots, rebuilt from the data by `src/make_figures.py`, are in [figures/1_problem](figures/1_problem), [figures/2_method](figures/2_method) and [figures/3_results](figures/3_results).
+Full details of every run are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). Plain plots, rebuilt from the data by `src/make_figures.py`, are in [figures/1_problem](figures/1_problem), [figures/2_method](figures/2_method) and [figures/3_results](figures/3_results).
 
 ## Repository layout
 
@@ -189,15 +201,15 @@ src/
   03_pod.py            scenarios A-E, POD-RBF + POD-Galerkin       -> results/pod_results.json, pod_curves.npz
   04_robustness.py     20 random mesh assignments for B and D     -> results/robustness.json
   make_figures.py      rebuilds the plain plots in figures/1_problem, 2_method, 3_results
+examples/minimal_pod.py  the POD core in about 20 lines, to copy for your own data
 results/               all outputs used in this README
-figures/               video/ and cover.png (scenes from the video); 1_problem, 2_method, 3_results (plain plots)
+figures/               study/ and cover.png (the figures of this page); 1_problem, 2_method, 3_results (plain plots)
 docs/EXPERIMENTS.md    run log
 ```
 
 ## Reproduce
 
 ```bash
-pip install -r requirements.txt
 python src/01_convergence.py     # ~10 s
 python src/02_snapshots.py       # ~6 s
 python src/03_pod.py             # ~16 s
@@ -208,6 +220,7 @@ python src/make_figures.py       # ~20 s
 Scripts can be run from any folder: they read and write `results/` and `figures/` at the repository root.
 - The shipped `results/` let you run `make_figures.py` alone.
 - Seeds are fixed.
+- Steps 3 and 4 read the mesh saved by step 2 and check that it matches the snapshots.
 - Timings are from a 2017 dual-core laptop CPU.
 
 ## References
@@ -216,6 +229,10 @@ Scripts can be run from any folder: they read and write `results/` and `figures/
 - C. Gräßle, M. Hinze, *POD reduced order modeling for evolution equations utilizing arbitrary finite element discretizations*, arXiv:1701.05054 (2017)
 - C. Geuzaine, J.-F. Remacle, *Gmsh: a 3-D finite element mesh generator*, IJNME 79 (2009), https://gmsh.info
 - T. Gustafsson, G. D. McBain, *scikit-fem: a Python package for finite element assembly*, JOSS 5 (2020), https://github.com/kinnala/scikit-fem
+
+## Cite
+
+Use the "Cite this repository" button on GitHub, or [CITATION.cff](CITATION.cff).
 
 ## Author
 

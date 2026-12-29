@@ -14,7 +14,7 @@ d = np.load("results/snapshots.npz")
 NT = 30
 params = d["params"]
 tr, te = np.arange(NT), np.arange(NT, len(params))
-ref = f.Model(f.make_mesh(f.LEVELS["fine"]))
+ref = f.Model(f.load_mesh("fine"))
 lo = np.array([f.S0_MIN, -f.BETA_MAX]); hi = np.array([f.S0_MAX, f.BETA_MAX])
 X01 = (params - lo) / (hi - lo)
 St = d["S1ref_fine"][:, te]
