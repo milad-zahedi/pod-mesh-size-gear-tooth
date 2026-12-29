@@ -1,4 +1,4 @@
-"""Step 5: rebuild every figure in figures/ from the files in this repository (results/ + the FEA code in src/).
+"""Step 5: rebuild every figure in figures/ (except cover.png) from the files in this repository (results/ + the FEA code in src/).
 Run: python src/make_figures.py   (about 1 min on a laptop CPU; three small FEA solves are repeated for the field plots)
 """
 import json
@@ -37,6 +37,18 @@ def title(ax, txt, sub=None):
     ax.set_title(txt, loc="left", fontweight="bold", color=NAVY, fontsize=14, pad=22 if sub else 8)
     if sub:
         ax.text(0, 1.01, sub, transform=ax.transAxes, color=GREY, fontsize=10, va="bottom")
+
+
+def head(fig, txt, sub):
+    """Left-aligned title + subtitle for the wide multi-panel figures."""
+    fig.text(0.02, 0.965, txt, ha="left", va="top", fontweight="bold", color=NAVY, fontsize=19)
+    fig.text(0.02, 0.885, sub, ha="left", va="top", color=GREY, fontsize=12.5)
+
+
+def field_axes(ax, name, val, half=9.0, y0=31.2, y1=45.0):
+    ax.set_aspect("equal"); ax.axis("off"); ax.set_xlim(-half, half); ax.set_ylim(y0, y1)
+    ax.text(0.5, -0.03, name, transform=ax.transAxes, ha="center", va="top", color=NAVY, fontsize=14, fontweight="bold")
+    ax.text(0.5, -0.115, val, transform=ax.transAxes, ha="center", va="top", color=GREY, fontsize=12.5)
 
 
 # ---------------- 1. hero stress render (m/40 mesh, tip load, beta = 0) -----------------------------
@@ -94,31 +106,34 @@ plt.close(fig)
 
 # ---------------- 3. three meshes ------------------------------------------------------------------
 meta = json.load(open("results/snapshots_meta.json"))
-fig, axs = plt.subplots(1, 3, figsize=(13, 5.2))
-for ax, lvl in zip(axs, ["coarse", "medium", "fine"]):
+NVAL = {l: meta["levels"][l]["ndof"] // 2 for l in ("coarse", "medium", "fine")}      # one stress value per P2 node
+fig, axs = plt.subplots(1, 3, figsize=(13, 5.0))
+fig.subplots_adjust(left=0.02, right=0.98, top=0.80, bottom=0.13, wspace=0.05)
+for ax, lvl in zip(axs, NVAL):
     mesh = f.make_mesh(f.LEVELS[lvl])
-    ax.triplot(mesh.p[0], mesh.p[1], mesh.t.T, color=NAVY, lw=0.35)
-    ax.set_aspect("equal"); ax.axis("off"); ax.set_xlim(-9, 9); ax.set_ylim(31, 45)
-    ax.set_title(f"{lvl}:  h = m/{int(round(g.M / f.LEVELS[lvl]))} at the fillet\n{meta['levels'][lvl]['ndof']:,} DOFs",
-                 color=NAVY, fontsize=12, fontweight="bold")
-fig.suptitle("Same gear tooth. Same load. Three mesh sizes.", x=0.02, ha="left", fontweight="bold", color=NAVY, fontsize=16)
-fig.savefig(f"{DIRS['1_problem']}/three_meshes.png", dpi=DPI, bbox_inches="tight", facecolor="white")
+    ax.tripcolor(mesh.p[0], mesh.p[1], mesh.t.T, np.zeros(mesh.t.shape[1]), cmap=LinearSegmentedColormap.from_list("l", [LIGHT, LIGHT]))
+    ax.triplot(mesh.p[0], mesh.p[1], mesh.t.T, color=NAVY, lw=0.6)
+    field_axes(ax, f"{lvl}:  h = m/{int(round(g.M / f.LEVELS[lvl]))} at the fillet", f"{NVAL[lvl]:,} nodes")
+head(fig, "Same gear tooth. Same load. Three mesh sizes.", "Six-node triangles, refined at the root fillet and the loaded flank")
+fig.savefig(f"{DIRS['1_problem']}/three_meshes.png", dpi=DPI, facecolor="white")
 plt.close(fig)
 
 # ---------------- 4. 'cannot stack' snapshot matrix --------------------------------------------------
-fig, ax = plt.subplots(figsize=(8, 4.6))
-n = [meta["levels"][l]["ndof"] for l in ("coarse", "medium", "fine")]
-cols = [BLUE, NAVY, "#5B8DEF"]
-x = 0
-for j in range(9):
-    k = j % 3
-    ax.bar(x, n[k], width=0.8, color=cols[k], alpha=0.9)
-    x += 1
-for k, l in enumerate(("coarse", "medium", "fine")):
-    ax.bar(0, 0, color=cols[k], label=f"{l}: {n[k]:,} DOFs")
-ax.set_xticks([]); ax.set_ylabel("length of snapshot vector (DOFs)")
-ax.legend(frameon=False, loc="upper left")
-title(ax, "A POD snapshot matrix needs equal columns", "Mixed meshes give columns of different length: the matrix cannot be built without interpolation")
+fig, ax = plt.subplots(figsize=(8, 5.0))
+cols, top = {"coarse": "#8FB3FF", "medium": BLUE, "fine": NAVY}, NVAL["fine"]
+for j in range(9):                                                                    # columns hang from the top, like a matrix
+    l = list(NVAL)[j % 3]
+    ax.bar(j, NVAL[l], width=0.86, color=cols[l])
+    if NVAL[l] < top:
+        ax.bar(j, top - NVAL[l], bottom=NVAL[l], width=0.86, facecolor="#FDF2F4", edgecolor="#C8102E", lw=1.2, ls="--")
+        ax.text(j, (top + NVAL[l]) / 2, "?", ha="center", va="center", color="#C8102E", fontsize=20, fontweight="bold")
+    if j < 3:
+        ax.text(j, NVAL[l] - 110, f"{NVAL[l]:,}", ha="center", va="bottom", color=NAVY if l == "coarse" else "white", fontsize=11, fontweight="bold")
+ax.set_ylim(top * 1.01, 0); ax.set_xlim(-0.6, 8.6)
+ax.spines["bottom"].set_visible(False); ax.spines["top"].set_visible(False)
+ax.set_xticks(range(9)); ax.set_xticklabels([list(NVAL)[j % 3] for j in range(9)], fontsize=10); ax.tick_params(axis="x", length=0)
+ax.set_ylabel("stress values in the column (one per node)")
+title(ax, "A POD snapshot matrix needs equal columns", "Each column is one FEA result. Different meshes give different lengths, so there is no matrix.")
 fig.savefig(f"{DIRS['2_method']}/cannot_stack.png", dpi=DPI, bbox_inches="tight", facecolor="white")
 plt.close(fig)
 
@@ -161,15 +176,18 @@ ref = f.Model(f.make_mesh(f.LEVELS["fine"]))
 XS = d["S1ref_fine"][:, :30]
 P, s, _ = np.linalg.svd(XS, full_matrices=False)
 trf = p2_tri(ref)
-fig, axs = plt.subplots(1, 4, figsize=(14, 4.4))
+MODE = LinearSegmentedColormap.from_list("d", ["#374151", "#9CA3AF", "#F5F8FD", BLUE, NAVY])
+fig, axs = plt.subplots(1, 4, figsize=(13, 4.3))
+fig.subplots_adjust(left=0.02, right=0.98, top=0.80, bottom=0.13, wspace=0.05)
 for k, ax in enumerate(axs):
     v = P[:, k] * np.sign(P[ref.fil_dofs_R, k].sum() or 1)
-    lim = np.abs(v).max()
-    ax.tricontourf(trf, v, levels=np.linspace(-lim, lim, 41), cmap=LinearSegmentedColormap.from_list("d", [NAVY, BLUE, "#F5F8FD", "#9CA3AF", "#374151"]))
-    ax.set_aspect("equal"); ax.axis("off"); ax.set_xlim(-10, 10); ax.set_ylim(29, 45)
-    ax.set_title(f"mode {k + 1}", color=NAVY, fontweight="bold")
-fig.suptitle("First POD modes of the stress snapshots (same mesh)", x=0.02, ha="left", fontweight="bold", color=NAVY, fontsize=15)
-fig.savefig(f"{DIRS['2_method']}/pod_modes.png", dpi=DPI, bbox_inches="tight", facecolor="white")
+    lim = np.percentile(np.abs(v), 99)                                                # a few nodes under the load patch would wash out the rest
+    ax.tricontourf(trf, np.clip(v / lim, -0.999, 0.999), levels=np.linspace(-1, 1, 41), cmap=MODE)
+    field_axes(ax, f"mode {k + 1}", f"singular value {s[k] / s[0]:.2f} of the first" if k else "largest singular value")
+cb = fig.colorbar(plt.cm.ScalarMappable(plt.Normalize(-1, 1), MODE), cax=fig.add_axes([0.76, 0.91, 0.20, 0.03]), orientation="horizontal", ticks=[-1, 0, 1])
+cb.outline.set_visible(False); cb.ax.tick_params(labelsize=10)
+head(fig, "First four POD modes of the stress snapshots", "One mesh. Each mode has its own scale, clipped at the 99th percentile")
+fig.savefig(f"{DIRS['2_method']}/pod_modes.png", dpi=DPI, facecolor="white")
 plt.close(fig)
 
 # ---------------- 8. mesh convergence ---------------------------------------------------------------
@@ -199,16 +217,17 @@ fig.savefig(f"{DIRS['3_results']}/error_vs_modes.png", dpi=DPI, bbox_inches="tig
 plt.close(fig)
 
 # ---------------- 9. coarse vs fine stress at the fillet (interpolation story) ----------------------
-fig, axs = plt.subplots(1, 2, figsize=(11, 5.4))
-k = 30
+fig, axs = plt.subplots(1, 2, figsize=(13, 6.4))
+fig.subplots_adjust(left=0.02, right=0.98, top=0.83, bottom=0.12, wspace=0.05)
+k = 30                                                                                # first unseen test case
 for ax, lvl in zip(axs, ["very_coarse", "fine"]):
     mm = f.Model(f.make_mesh({"very_coarse": g.M / 2, **f.LEVELS}[lvl]))
-    sv = d[f"S1own_{lvl}"][:, k]
-    ax.tricontourf(p2_tri(mm), np.clip(sv, -100, 100), levels=np.linspace(-100, 100, 41), cmap="RdBu_r")
-    ax.triplot(mm.mesh.p[0], mm.mesh.p[1], mm.mesh.t.T, color="white", lw=0.25, alpha=0.6)
-    ax.set_aspect("equal"); ax.axis("off"); ax.set_xlim(-8, 8); ax.set_ylim(32, 44)
-    ax.set_title(f"{lvl.replace('_', ' ')}: fillet peak {d[f'peak_{lvl}'][k]:.1f} MPa", color=NAVY, fontweight="bold")
-fig.suptitle("Same load case, two meshes: max principal stress", x=0.02, ha="left", fontweight="bold", color=NAVY, fontsize=15)
-fig.savefig(f"{DIRS['3_results']}/coarse_vs_fine_stress.png", dpi=DPI, bbox_inches="tight", facecolor="white")
+    cs = ax.tricontourf(p2_tri(mm), np.clip(d[f"S1own_{lvl}"][:, k], 0, 60), levels=np.linspace(0, 60, 13), cmap="turbo")
+    ax.triplot(mm.mesh.p[0], mm.mesh.p[1], mm.mesh.t.T, color="white", lw=0.5, alpha=0.45)
+    field_axes(ax, f"{lvl.replace('_', ' ')} mesh", f"fillet peak {d[f'peak_{lvl}'][k]:.1f} MPa")
+cb = fig.colorbar(cs, cax=fig.add_axes([0.70, 0.925, 0.26, 0.025]), orientation="horizontal", ticks=[0, 20, 40, 60])
+cb.outline.set_visible(False); cb.set_label("max principal stress [MPa], negative values shown as 0", color=GREY, fontsize=10.5)
+head(fig, "Same load case, two meshes", "The very coarse mesh misses part of the peak at the root fillet")
+fig.savefig(f"{DIRS['3_results']}/coarse_vs_fine_stress.png", dpi=DPI, facecolor="white")
 plt.close(fig)
 print("done:", {k: sorted(os.listdir(v)) for k, v in DIRS.items()})

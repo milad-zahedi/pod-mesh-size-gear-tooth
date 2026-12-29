@@ -1,8 +1,12 @@
+[![Three meshes of one gear tooth: can they go into one POD model?](figures/cover.png)](https://youtu.be/U1KxC7GLwcg)
+
 # POD on FEA snapshots: does the mesh size matter?
 
 **Can FEA results computed on different mesh sizes go into one POD reduced-order model, and what does it cost?**
 
 This is a small, fully reproducible study on a spur gear tooth with a root fillet. It was run on a laptop CPU in a few minutes.
+
+**▶ [Watch the 6-minute video](https://youtu.be/U1KxC7GLwcg):** what POD is, step by step, and what happened when I mixed three meshes.
 
 > **Scope.** A small 2D plane-stress test, not a general verdict.
 > One gear tooth, one material, two load parameters, 30 training snapshots, simulated data only.
@@ -89,7 +93,7 @@ It then measures the effect on the modes and on the predicted peak stress.
 
 ### Findings
 1. **On one mesh, POD is almost exact.** The peak stress of unseen load cases is within 0.08 % on average.
-2. **Mixed meshes cannot be stacked directly.** The columns have 2,504, 4,138 and 8,962 entries. Interpolation onto one reference mesh makes the matrix possible, but it does not make the data accurate.
+2. **Mixed meshes cannot be stacked directly.** The stress columns have 1,252, 2,069 and 4,481 entries (one per node), the displacement columns twice as many. Interpolation onto one reference mesh makes the matrix possible, but it does not make the data accurate.
 3. **The model inherits the error of its coarsest snapshots.** Mixed meshes cost about 1 % at the peak on average. With a very coarse mesh in the mix the cost is about 5 %, and almost 20 % in the worst case.
 4. **More modes do not fix it.** The error curves flatten after about 9–12 modes. At 30 modes they read 0.09 / 1.16 / 5.04 % (A / B / D).
 5. **Nothing warns you.** The singular-value decay of A, B and D looks almost the same, and the mode count changes only a little. In the all-coarse sets it even drops, because a coarse mesh smooths out detail.
@@ -106,22 +110,24 @@ Full details of every run are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 |---|---|
 | ![gear and model](figures/1_problem/gear_and_model.png) | ![tooth stress](figures/1_problem/tooth_stress.png) |
 | Spur gear z = 20 and the modelled 3-tooth sector | Von Mises field, load near the tip. The study tracks the max-principal peak at the tension-side (right) fillet. The compression-side fillet shows a higher von Mises value. |
-| ![three meshes](figures/1_problem/three_meshes.png) | ![mesh convergence](figures/1_problem/mesh_convergence.png) |
-| Three mesh sizes for the same tooth | Mesh convergence of the fillet peak, m/2 to m/80 |
+
+![Three mesh sizes for the same tooth](figures/1_problem/three_meshes.png)
 
 ### 2. Method
 | | |
 |---|---|
-| ![cannot stack](figures/2_method/cannot_stack.png) | ![POD modes](figures/2_method/pod_modes.png) |
-| Snapshot vectors of different length cannot form one matrix | First four POD modes of the stress snapshots (one mesh) |
+| ![cannot stack](figures/2_method/cannot_stack.png) | ![mesh convergence](figures/1_problem/mesh_convergence.png) |
+| Snapshot vectors of different length cannot form one matrix | Mesh convergence of the fillet peak, m/2 to m/80 |
+
+![First four POD modes of the stress snapshots](figures/2_method/pod_modes.png)
 
 ### 3. Results
+![One load case on the very coarse and the fine mesh](figures/3_results/coarse_vs_fine_stress.png)
+
 | | |
 |---|---|
-| ![peak error](figures/3_results/peak_error_by_scenario.png) | ![error vs modes](figures/3_results/error_vs_modes.png) |
-| Peak error per scenario; black line = range over 20 random mesh assignments | More modes do not remove the mesh error |
-| ![singular values](figures/3_results/singular_values.png) | ![coarse vs fine](figures/3_results/coarse_vs_fine_stress.png) |
-| Singular-value decay looks almost the same: no warning sign | One load case on the very coarse and the fine mesh |
+| ![error vs modes](figures/3_results/error_vs_modes.png) | ![singular values](figures/3_results/singular_values.png) |
+| More modes do not remove the mesh error | Singular-value decay looks almost the same: no warning sign |
 
 ## Repository layout
 
@@ -133,9 +139,9 @@ src/
   02_snapshots.py      30 train + 10 test cases on 4 mesh levels  -> results/snapshots.npz, snapshots_meta.json, meshes.npz
   03_pod.py            scenarios A-E, POD-RBF + POD-Galerkin       -> results/pod_results.json, pod_curves.npz
   04_robustness.py     20 random mesh assignments for B and D     -> results/robustness.json
-  make_figures.py      rebuilds every figure in figures/ from the files in this repository
+  make_figures.py      rebuilds every figure in figures/ (except cover.png) from the files in this repository
 results/               all outputs used in this README
-figures/               1_problem, 2_method, 3_results
+figures/               cover.png (from the video), 1_problem, 2_method, 3_results
 docs/EXPERIMENTS.md    run log
 ```
 
