@@ -1,4 +1,4 @@
-"""Step 5: rebuild every figure in figures/ (except cover.png) from the files in this repository (results/ + the FEA code in src/).
+"""Step 5: rebuild every figure in figures/ (except video/ and cover.png) from the files in this repository (results/ + the FEA code in src/).
 Run: python src/make_figures.py   (about 1 min on a laptop CPU; three small FEA solves are repeated for the field plots)
 """
 import json
